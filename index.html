@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Velvet Eclipse</title>
+  <style>
+    :root{--ink:#17131d;--paper:#f1e9dd;--red:#cb1d3b;--cyan:#7cc9d4;--gold:#e6bd67}
+    *{box-sizing:border-box} html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#111;font-family:Arial,Helvetica,sans-serif}
+    canvas{display:block;width:100%;height:100%;position:fixed;inset:0}
+    .grain{pointer-events:none;position:fixed;inset:0;z-index:5;opacity:.11;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E")}
+    .hud{position:fixed;z-index:10;inset:0;pointer-events:none;color:var(--paper)}
+    .top{position:absolute;left:28px;top:22px;display:flex;align-items:flex-start;gap:12px}
+    .brand{font-weight:900;font-style:italic;font-size:14px;letter-spacing:3px;text-shadow:2px 2px #111}.brand b{display:block;font-size:22px;letter-spacing:-1px;color:#f3b6c0}
+    .rank{border:2px solid var(--paper);width:56px;height:56px;transform:rotate(45deg);display:grid;place-items:center;margin-left:8px;margin-top:4px;box-shadow:4px 4px 0 var(--red)}.rank span{transform:rotate(-45deg);font-size:24px;font-weight:900}
+    .stats{position:absolute;right:25px;top:22px;text-align:right}.stats .day{font-weight:900;font-size:13px;letter-spacing:2px}.stats .bar{width:190px;height:9px;margin:7px 0 0 auto;border:1px solid #eee;transform:skewX(-15deg);background:#342f38}.stats .bar i{display:block;height:100%;background:linear-gradient(90deg,#db3151,#f5a4b2);width:72%}
+    .mission{position:absolute;left:27px;bottom:30px;width:310px;background:rgba(18,13,24,.86);border-left:5px solid var(--red);padding:13px 16px 12px;transform:skewX(-2deg);box-shadow:8px 8px 0 rgba(0,0,0,.22)}.mission em{color:#eab55d;font-size:11px;font-style:normal;font-weight:900;letter-spacing:2px}.mission b{display:block;margin-top:5px;font-size:16px}.mission p{margin:5px 0 0;color:#bbb3bd;font-size:12px}
+    .turn{position:absolute;right:25px;bottom:28px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto}.turn .label{font-size:11px;font-weight:900;letter-spacing:3px;color:#f4a4b2}.actions{display:flex;gap:7px}.btn{width:98px;height:58px;border:2px solid rgba(255,255,255,.78);background:rgba(20,15,26,.88);color:white;cursor:pointer;transform:skewX(-7deg);font-weight:900;font-size:12px;letter-spacing:1px;box-shadow:5px 5px 0 rgba(203,29,59,.75);transition:.12s}.btn:hover,.btn.active{background:#ca2b48;transform:skewX(-7deg) translateY(-3px)}.btn small{display:block;color:#d8ccd2;font-size:9px;margin-top:4px}
+    .log{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);min-width:260px;text-align:center;font-size:13px;font-weight:bold;text-shadow:2px 2px 2px #000}
+    .enemyName{position:absolute;right:30px;top:112px;text-align:right;font-weight:900;font-style:italic;font-size:17px;text-shadow:2px 2px #111}.enemyName span{display:block;font-size:10px;letter-spacing:2px;color:#f19eaf;margin-top:3px}
+    @media(max-width:700px){.top{left:12px;top:10px}.stats{right:10px;top:10px}.stats .bar{width:120px}.rank{width:44px;height:44px}.mission{left:10px;bottom:10px;width:220px;padding:9px}.mission p{display:none}.turn{right:8px;bottom:82px}.btn{width:74px;height:48px;font-size:10px}.enemyName{right:12px;top:65px}.log{bottom:10px}.brand b{font-size:16px}}
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas><div class="grain"></div>
+  <div class="hud">
+    <div class="top"><div class="rank"><span>V</span></div><div class="brand">THE PHANTOM <b>VELVET ECLIPSE</b></div></div>
+    <div class="stats"><div class="day">APR 17 · AFTERNOON</div><div class="bar"><i id="hpbar"></i></div></div>
+    <div class="enemyName" id="enemyName">MASKED WARDEN<span>SHADOW · LV. 12</span></div>
+    <div class="mission"><em>MAIN OBJECTIVE</em><b>Break the Warden's will</b><p>Find the opening. Strike before it can retaliate.</p></div>
+    <div class="log" id="log">A shadow appears.</div>
+    <div class="turn"><div class="label" id="turnLabel">YOUR TURN</div><div class="actions">
+      <button class="btn active" id="attack">ATTACK<small>Slash · 18</small></button>
+      <button class="btn" id="guard">GUARD<small>Halve damage</small></button>
+      <button class="btn" id="skill">SKILL<small>Reaper · 24</small></button>
+    </div></div>
+  </div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');let W,H,phase='player',playerHp=100,enemyHp=100,enemyGuard=false,shake=0,particles=[];
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize;
+resize();
+function poly(x,y,r,n,rot=0){ctx.beginPath();for(let i=0;i<n;i++){let a=rot+i*Math.PI*2/n;let px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath()}
+function line(x1,y1,x2,y2,c,w=1){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function draw(){let t=performance.now()/1000;ctx.save();if(shake){ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);shake*=.85;if(shake<.3)shake=0}
+// cinematic arena background
+let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#8b1d36');g.addColorStop(.48,'#3a1830');g.addColorStop(1,'#15151d');ctx.fillStyle=g;ctx.fillRect(-20,-20,W+40,H+40);
+// windows / red sky
+ctx.fillStyle='#2a1024';ctx.beginPath();ctx.moveTo(0,H*.5);ctx.lineTo(W*.18,H*.32);ctx.lineTo(W*.18,H*.62);ctx.lineTo(0,H*.75);ctx.fill();ctx.beginPath();ctx.moveTo(W,H*.48);ctx.lineTo(W*.82,H*.31);ctx.lineTo(W*.82,H*.64);ctx.lineTo(W,H*.76);ctx.fill();
+ctx.fillStyle='#cfa35b';ctx.globalAlpha=.18;ctx.beginPath();ctx.arc(W*.5,H*.38,Math.min(W,H)*.18,0,7);ctx.fill();ctx.globalAlpha=1;
+// floor perspective
+ctx.fillStyle='#191724';ctx.beginPath();ctx.moveTo(W*.5,H*.55);ctx.lineTo(W*.5,H);ctx.lineTo(0,H);ctx.lineTo(0,H*.72);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(W*.5,H*.55);ctx.lineTo(W*.5,H);ctx.lineTo(W,H);ctx.lineTo(W,H*.72);ctx.closePath();ctx.fill();
+ctx.strokeStyle='rgba(224,176,102,.28)';ctx.lineWidth=2;for(let i=-5;i<6;i++)line(W*.5,H*.55,W*.5+i*W*.16,H,c);for(let i=0;i<8;i++){let y=H*.58+i*i*7;line(0,y,W,y,'rgba(224,176,102,.12)',1)}
+// columns
+for(let x of [W*.11,W*.89]){ctx.fillStyle='#241529';ctx.fillRect(x-25,H*.34,50,H*.4);ctx.fillStyle='#553049';ctx.fillRect(x-18,H*.36,36,H*.35);ctx.fillStyle='#130d18';ctx.fillRect(x-32,H*.68,64,30)}
+// enemy shadow
+let ex=W*.68,ey=H*.54,es=Math.min(W,H)/430;
+ctx.fillStyle='rgba(0,0,0,.5)';ctx.beginPath();ctx.ellipse(ex,ey+205*es,95*es,18*es,0,0,7);ctx.fill();
+ctx.save();ctx.translate(ex,ey);ctx.scale(es,es);
+ctx.fillStyle='#100f18';ctx.beginPath();ctx.moveTo(-70,155);ctx.quadraticCurveTo(-35,-15,-18,-60);ctx.lineTo(18,-60);ctx.quadraticCurveTo(42,-15,72,155);ctx.closePath();ctx.fill();
+ctx.fillStyle='#58305f';ctx.beginPath();ctx.moveTo(-45,150);ctx.quadraticCurveTo(-70,35,-25,-30);ctx.quadraticCurveTo(0,-10,25,-30);ctx.quadraticCurveTo(68,35,48,150);ctx.closePath();ctx.fill();
+// mask
+ctx.fillStyle='#d9d0bd';poly(0,-95,54,6,-Math.PI/2);ctx.fill();ctx.fillStyle='#17131d';poly(0,-93,38,6,-Math.PI/2);ctx.fill();ctx.fillStyle='#e9e4d7';ctx.beginPath();ctx.moveTo(-24,-105);ctx.lineTo(24,-105);ctx.lineTo(0,-62);ctx.closePath();ctx.fill();ctx.fillStyle='#ed3158';ctx.beginPath();ctx.arc(-10,-92,4,0,7);ctx.arc(10,-92,4,0,7);ctx.fill();
+// horns
+ctx.fillStyle='#15131a';ctx.beginPath();ctx.moveTo(-25,-135);ctx.quadraticCurveTo(-65,-180,-85,-130);ctx.quadraticCurveTo(-55,-145,-35,-105);ctx.fill();ctx.beginPath();ctx.moveTo(25,-135);ctx.quadraticCurveTo(65,-180,85,-130);ctx.quadraticCurveTo(55,-145,35,-105);ctx.fill();
+ctx.restore();
+// player
+let px=W*.29,py=H*.61,ps=Math.min(W,H)/430;ctx.fillStyle='rgba(0,0,0,.48)';ctx.beginPath();ctx.ellipse(px,py+170*ps,78*ps,16*ps,0,0,7);ctx.fill();ctx.save();ctx.translate(px,py);ctx.scale(ps,ps);
+// coat and legs
+ctx.fillStyle='#23212f';ctx.beginPath();ctx.moveTo(-38,20);ctx.lineTo(-62,140);ctx.lineTo(-22,140);ctx.lineTo(-7,55);ctx.lineTo(12,55);ctx.lineTo(27,140);ctx.lineTo(68,140);ctx.lineTo(36,20);ctx.closePath();ctx.fill();ctx.fillStyle='#df2857';ctx.beginPath();ctx.moveTo(-35,10);ctx.lineTo(-5,-5);ctx.lineTo(20,145);ctx.lineTo(-12,145);ctx.closePath();ctx.fill();
+// head
+ctx.fillStyle='#d8b6a1';ctx.beginPath();ctx.arc(0,-35,28,0,7);ctx.fill();ctx.fillStyle='#17131d';ctx.beginPath();ctx.arc(-2,-43,31,Math.PI,Math.PI*2);ctx.quadraticCurveTo(28,-30,21,-5);ctx.lineTo(10,-28);ctx.quadraticCurveTo(-12,-14,-28,-43);ctx.closePath();ctx.fill();ctx.fillStyle='#e7e0cf';ctx.fillRect(-25,-38,8,3);ctx.fillRect(12,-38,8,3);ctx.fillStyle='#c51e42';ctx.fillRect(-25,-31,7,3);ctx.fillRect(12,-31,7,3);
+// sword
+ctx.translate(35,15);ctx.rotate(-.55+t*0.02);ctx.fillStyle='#dfe7e7';ctx.beginPath();ctx.moveTo(-5,-10);ctx.lineTo(130,-95);ctx.lineTo(142,-82);ctx.lineTo(8,8);ctx.closePath();ctx.fill();ctx.fillStyle='#7b1732';ctx.fillRect(-18,-2,42,9);ctx.restore();
+// particles
+for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life-=.018;ctx.fillStyle=`rgba(255,190,210,${p.life})`;ctx.fillRect(p.x,p.y,3,3);if(p.life<=0)particles.splice(i,1)}
+ctx.restore();
+requestAnimationFrame(draw)}
+draw();
+function log(s){document.getElementById('log').textContent=s}
+function damage(amount,guard=false){enemyHp=Math.max(0,enemyHp-(guard?amount*1.7:amount));document.getElementById('enemyName').innerHTML=enemyGuard?'MASKED WARDEN <span>GUARDING · LV. 12</span>':'MASKED WARDEN<span>SHADOW · LV. 12</span>';if(enemyHp<=0){phase='win';log('The Warden crumbles. YOU WIN!');document.getElementById('turnLabel').textContent='VICTORY';document.querySelectorAll('.btn').forEach(b=>b.disabled=true)}}
+function enemyTurn(){if(phase==='win')return;phase='enemy';document.getElementById('turnLabel').textContent='ENEMY TURN';let target=document.querySelector('.active');target&&target.classList.remove('active');setTimeout(()=>{let dmg=Math.floor(14+Math.random()*8);if(playerHp<100&&Math.random()<.18)dmg-=5;playerHp=Math.max(1,playerHp-dmg);document.getElementById('hpbar').style.width=playerHp+'%';shake=14;log('The Warden attacks for '+dmg+' damage!');phase='player';document.getElementById('turnLabel').textContent='YOUR TURN';enemyGuard=false},850)}
+function playerAction(kind){if(phase!=='player')return;if(kind==='guard'){enemyGuard=true;playerHp=Math.min(100,playerHp+8);document.getElementById('hpbar').style.width=playerHp+'%';log('You brace. HP recovered slightly.');enemyTurn();return}let amount=kind==='skill'?32:18;if(kind==='skill')for(let i=0;i<35;i++)particles.push({x:W*.68+(Math.random()-.5)*150,y:H*.54+(Math.random()-.5)*130,vx:(Math.random()-.5)*7,vy:(Math.random()-.5)*7,life:1});shake=kind==='skill'?18:10;log(kind==='skill'?'Reaper: devastating blow!':'You slash for '+amount+' damage!');damage(amount,kind==='skill');if(phase!=='win')enemyTurn();}
+document.getElementById('attack').onclick=()=>playerAction('attack');document.getElementById('guard').onclick=()=>playerAction('guard');document.getElementById('skill').onclick=()=>playerAction('skill');
+addEventListener('keydown',e=>{if(e.key==='1'||e.key.toLower)0;if(e.key==='1')playerAction('attack');if(e.key==='2')playerAction('guard');if(e.key==='3')playerAction('skill')});
+</script>
+</body></html>
